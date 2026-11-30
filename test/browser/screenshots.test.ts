@@ -620,8 +620,9 @@ function runInPty(
       : ["-q", "/dev/null", "sh", "-c", command];
   const child = spawn("script", inPty, {
     env: childEnv,
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["pipe", "pipe", "inherit"],
   });
+  child.once("exit", () => child.stdin.end());
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
   return new Promise((resolve, reject) => {
