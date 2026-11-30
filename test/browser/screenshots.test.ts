@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
-  closeSync,
-  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -23,6 +20,7 @@ const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const bin = join(root, manifest.bin["web-screenshots"]);
 const description = join(import.meta.dirname, "fixtures/screenshots/description.ts");
 const stub = join(import.meta.dirname, "fixtures/screenshots/stub.js");
+const terminal = join(import.meta.dirname, "fixtures/screenshots/terminal.py");
 
 const scratches: string[] = [];
 after(() => {
@@ -617,27 +615,14 @@ function runInPty(
   ].join(" ");
   const childEnv = { ...process.env };
   delete childEnv.NVIM;
-  const inPty =
-    process.platform === "linux"
-      ? ["-qec", command, "/dev/null"]
-      : ["-q", "/dev/null", "sh", "-c", command];
-  const stdin = join(scratchDir(), "stdin");
-  execFileSync("mkfifo", [stdin]);
-  const opening = openSync(stdin, constants.O_RDONLY | constants.O_NONBLOCK);
-  const held = openSync(stdin, constants.O_WRONLY);
-  closeSync(opening);
-  const child = spawn("sh", ["-c", 'exec script "$@" < "$0"', stdin, ...inPty], {
+  const child = spawn(which("python3"), ["-I", terminal, command], {
     env: childEnv,
     stdio: ["ignore", "pipe", "inherit"],
   });
-  child.once("exit", () => closeSync(held));
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
   return new Promise((resolve, reject) => {
-    child.once("error", (error) => {
-      closeSync(held);
-      reject(error);
-    });
+    child.once("error", reject);
     child.once("close", (code) =>
       resolve({
         code,

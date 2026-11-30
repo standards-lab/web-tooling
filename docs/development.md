@@ -60,6 +60,13 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
   under its type stripping, against `dist/` as a consumer's code is: a test imports the package by
   its name, which resolves to the build's declarations. `checkJs` types the two files that stay
   JavaScript, the fixture stub, run from a PATH, and the lint's config.
+- **The browser tier's machine.** Beyond the pins, the browser tier needs `python3`, whose
+  standard library's `pty` gives the screenshot tests' terminal
+  (`test/browser/fixtures/screenshots/terminal.py`), `perl`, which starts the no-terminal test's
+  run in a new session, and `ps`; on Linux, `unshare` and `ip` too. A test that misses `python3`
+  or `perl` fails naming it as not on PATH. The terminal is Python's, not `script`'s: macOS's
+  `script` fails on any stdin but a terminal or `/dev/null`, and passes `/dev/null`'s end of file
+  to the terminal, which echoes it.
 - **Process fixture.** `test/unit/fixtures/process/mise.toml`'s dev task runs the fixture server as
   mise's own child, so the server is a grandchild of the process helper's caller; its tools are the
   repository's, from the `mise.toml` mise reads in the directories above.
