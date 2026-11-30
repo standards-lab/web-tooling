@@ -42,12 +42,11 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
 
 ## Tasks and their configuration
 
-- **The check.** `mise-tasks/check` runs the step scripts in `scripts/check/` in turn, the
-  linters, the source type-check, the build, then the steps that read `dist/`, and stops at the
+- **The check.** `mise-tasks/check` runs the step scripts in `scripts/check/` in turn (the
+  linters, the source type-check, the build, then the steps that read `dist/`) and stops at the
   first that fails. Under `MISE_ENV=agent`, which the Claude settings set, `mise.agent.toml` adds
   a `check:<step>` task in `.agent/mise-tasks/check/` for each step script, so an agent runs one
-  step alone; one that reads `dist/` depends on `build`.
-
+  step alone; a step that reads `dist/` depends on `build`.
 - **The build.** tsc emits each module's `.js` and `.d.ts`, rewriting the sources' `.ts` specifiers
   to `.js`, and keeps the bin's shebang but writes no file executable. pnpm pack sets a bin's mode
   in the tarball, but the browser tier runs `dist/`'s bin as it is, so the build sets it.
