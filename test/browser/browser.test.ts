@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { SETTLED, launch, until } from "@standards-lab/web-tooling/browser.js";
 import type { Browser, Page } from "@standards-lab/web-tooling/browser.js";
+import { members } from "../support/processes.ts";
 
 const page = (html: string): string => `data:text/html,${encodeURIComponent(html)}`;
 
@@ -32,6 +33,74 @@ describe("launch", () => {
   test("an unset BROWSER_EXECUTABLE rejects, saying so", async () => {
     await withEnv("BROWSER_EXECUTABLE", undefined, async () => {
       await assert.rejects(launch(), /BROWSER_EXECUTABLE names no browser/);
+    });
+  });
+
+  describe("rejects before it starts anything when the network namespace can't be made", () => {
+    const unshare = execFileSync("sh", ["-c", "command -v unshare"], { encoding: "utf8" }).trim();
+    let scratch: string;
+    before(() => {
+      scratch = mkdtempSync(join(tmpdir(), "browser-test."));
+    });
+    after(() => rmSync(scratch, { recursive: true, force: true }));
+
+    async function rejectsOn(path: string, expected: RegExp): Promise<void> {
+      const profiles = mkdtempSync(join(scratch, "tmp."));
+      await withEnv("TMPDIR", profiles, () =>
+        withEnv("PATH", path, () => assert.rejects(launch(), expected)),
+      );
+      assert.deepEqual(readdirSync(profiles), [], "a profile was made");
+    }
+
+    test("naming unshare, when PATH has none", async () => {
+      const empty = mkdtempSync(join(scratch, "empty."));
+      await rejectsOn(empty, /needs util-linux's unshare, and finds none on PATH/);
+    });
+
+    test("naming ip, when PATH has none", async () => {
+      const bin = mkdtempSync(join(scratch, "bin."));
+      symlinkSync(unshare, join(bin, "unshare"));
+      await rejectsOn(bin, /iproute2's ip, and finds none on PATH; install iproute2/);
+    });
+
+    test("naming the loopback, when ip can't bring it up", async () => {
+      const bin = mkdtempSync(join(scratch, "bin."));
+      writeFileSync(join(bin, "ip"), "#!/bin/sh\necho 'RTNETLINK answers: refused' >&2\nexit 2\n");
+      chmodSync(join(bin, "ip"), 0o755);
+      await rejectsOn(
+        `${bin}:${dirname(unshare)}`,
+        /couldn't bring up the loopback .*RTNETLINK answers: refused/,
+      );
+    });
+
+    test("naming the user namespaces and how to allow them, when they are refused", async () => {
+      const script = `
+        import { launch } from "@standards-lab/web-tooling/browser.js";
+        await launch().catch((error) => console.log(error.message));
+      `;
+      const child = spawn(
+        "unshare",
+        [
+          "--user",
+          "--map-root-user",
+          "--",
+          "sh",
+          "-c",
+          'echo 0 > /proc/sys/user/max_user_namespaces && exec "$0" "$@"',
+          process.execPath,
+          "--input-type=module",
+          "-e",
+          script,
+        ],
+        { cwd: import.meta.dirname, stdio: ["ignore", "pipe", "inherit"] },
+      );
+      let stdout = "";
+      child.stdout.setEncoding("utf8");
+      child.stdout.on("data", (chunk) => (stdout += chunk));
+      const [code] = await once(child, "exit");
+      assert.equal(code, 0);
+      assert.match(stdout, /user namespaces are refused \(unshare: /);
+      assert.match(stdout, /sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=0/);
     });
   });
 
@@ -75,26 +144,18 @@ describe("launch", () => {
       const pid = Number(stdout.trim());
       assert.ok(Number.isInteger(pid) && pid > 0, `no browser pid in ${JSON.stringify(stdout)}`);
 
-      const gone = () => {
-        try {
-          process.kill(pid, 0);
-          return false;
-        } catch (error) {
-          return (error as NodeJS.ErrnoException).code === "ESRCH";
-        }
-      };
       const deadline = performance.now() + 5000;
-      while (!gone() && performance.now() < deadline) {
+      while (members(pid).length > 0 && performance.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
-      assert.ok(gone(), `the browser, pid ${pid}, outlived the process`);
+      assert.deepEqual(members(pid), [], `the browser's group, ${pid}, outlived the process`);
       assert.deepEqual(readdirSync(scratch), [], "the profile outlived the process");
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
 
-  test("resolves only the loopback names, so another name fails with no network", async () => {
+  test("reaches only the loopback, so another name fails with no network", async () => {
     const server = createServer((_request, response) =>
       response.writeHead(200, { "content-type": "text/html" }).end("<title>loopback</title>"),
     );
@@ -107,9 +168,12 @@ describe("launch", () => {
       try {
         assert.equal(await tab.evaluate("document.title"), "loopback");
         const started = performance.now();
-        await assert.rejects(tab.goto("http://example.com/"), /ERR_NAME_NOT_RESOLVED/);
+        await assert.rejects(tab.goto("http://example.com/"), /ERR_SOCKS_CONNECTION_FAILED/);
         assert.ok(performance.now() - started < 1000, "the failure took a lookup's time");
-        await assert.rejects(tab.goto(`http://page.localhost:${port}/`), /ERR_NAME_NOT_RESOLVED/);
+        await assert.rejects(
+          tab.goto(`http://page.localhost:${port}/`),
+          /ERR_SOCKS_CONNECTION_FAILED/,
+        );
       } finally {
         await tab.close();
       }
