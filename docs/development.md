@@ -21,9 +21,9 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
   faces of Ubuntu's fonts-dejavu-core, so a local run never proves a page in the machine's fonts
   alone. A consumer pins the same tool and names its install in `DEJAVU_FONTS`, as the check's
   browser step does. DejaVu publishes no checksums either, so the sha256 and size are taken by hand
-  at each bump, the same archive's for each platform, and preflight holds the archive's README, which names its version, to the pin. The
-  archive's LICENSE holds its license: Bitstream Vera's, with DejaVu's changes in the public
-  domain.
+  at each bump, the same archive's for each platform, and preflight holds the archive's README,
+  which names its version, to the pin. The archive's LICENSE holds its license: Bitstream Vera's,
+  with DejaVu's changes in the public domain.
 - **pnpm's release age.** In `pnpm-workspace.yaml`, `minimumReleaseAge: 0` is Web Elemental's
   [narrowing](https://github.com/standards-lab/architecture/blob/main/standards/web-elemental/principles/packages-and-releases.md#pins)
   of rolling currency's [Why a release installs the day it
@@ -75,7 +75,8 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
 
 - **macOS.** CI runs the install and the check on `macos-latest` too, every step the same as on
   Linux, with no sysctl: macOS has no network namespace for the browser. The tests of Linux's
-  namespace and proxy skip there, naming the platform. The scripts keep to bash 3.2, macOS's own.
+  namespace and proxy, and of the font sets, skip there, naming the platform. The scripts keep to
+  bash 3.2, macOS's own.
 - **User namespaces.** `launch()` runs the browser in a user and network namespace of its own,
   which GitHub's Ubuntu runners refuse by AppArmor's restriction on unprivileged user namespaces,
   so CI and the release workflow allow them, by

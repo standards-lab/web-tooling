@@ -104,7 +104,8 @@ description's states and `<profile>` is the facets' names joined by dashes; a ti
   pass graphics through. The run removes its files as it ends unless `--keep` is given.
 - `directory` writes the files, prints each caption and path, and keeps the files.
 - `browser` also writes `index.html`, a gallery of every capture under its caption, and opens it
-  with `open` on macOS, `xdg-open` elsewhere. When the open fails, it prints the gallery's path and exits 1.
+  with `open` on macOS, `xdg-open` elsewhere. When the open fails, it prints the gallery's path and
+  exits 1.
 
 The files go to a new directory under `$TMPDIR`, or `/tmp`, unless `--dir <path>` names one. The
 terminal output removes only the files it wrote, and the directory only if the run created it.
