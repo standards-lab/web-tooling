@@ -43,8 +43,10 @@ SETTLED: string
   WebSockets, at their usual URLs, and no other address. The machine must offer util-linux's
   `unshare`, iproute2's `ip`, and unprivileged user namespaces; `launch()` rejects, naming what is
   missing, before it starts anything. On Ubuntu, AppArmor refuses them until
-  `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`. Its temporary profile is removed on `close()`, or when the process exits
-  without closing it, once the browser's processes are gone, waiting at most 2 s for them.
+  `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, which this repository's CI
+  runs before its check, as a consumer's CI on an Ubuntu runner must. The browser's temporary
+  profile is removed on `close()`, or when the process exits without closing it, once the
+  browser's processes are gone, waiting at most 2 s for them.
 - `Browser` has `open(url)`, which resolves to a `Page` once the page's load event fires, and
   `close()`. A `Page` is 1280×720 with its scrollbars shown, and has `goto(url)`,
   `cdp(method, params?)`, `on(method, listener)`, `evaluate(expression)`, and `close()`.
@@ -170,7 +172,8 @@ packed, the bin executable, and no scripts or runtime dependency in the manifest
 runs the driver, the server, the font sets, and the bin from `dist/` in the pinned
 chrome-headless-shell. The check runs the step scripts in `scripts/check/` in turn and stops at the
 first that fails; an agent (`MISE_ENV=agent`) also has a `check:<step>` task for each. CI runs
-`mise run install` and the check on each pull request to main and each push to it.
+`mise run install`, allows unprivileged user namespaces for the browser's network namespace, and
+runs the check, on each pull request to main and each push to it.
 
 [docs/development.md](https://github.com/standards-lab/web-tooling/blob/main/docs/development.md)
 gives the reasoning behind the pins, tasks, scripts, and workflows, and

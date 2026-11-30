@@ -10,13 +10,16 @@ const fixture = tree();
 let server: Server;
 let browser: Browser;
 before(async () => {
-  server = await serve({ root: fixture.root, deps: ["alpha"] });
   browser = await launch();
+  server = await serve({ root: fixture.root, deps: ["alpha"] });
 });
 after(async () => {
-  await browser.close();
-  await server.stop();
-  fixture.remove();
+  try {
+    await browser?.close();
+    await server?.stop();
+  } finally {
+    fixture.remove();
+  }
 });
 
 test("a page's stylesheet applies and its module scripts run, a dep and its siblings imported", async () => {

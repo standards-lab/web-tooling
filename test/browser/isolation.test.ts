@@ -77,13 +77,13 @@ describe("the browser's network namespace", () => {
     let reachedOutside = 0;
     const outside = createServer((_request, response) => response.end());
     outside.on("connection", () => reachedOutside++);
-    const firstPort = await listen(first, "127.0.0.1");
-    const secondPort = await listen(second, "127.0.0.1");
-    const outsidePort = await listen(outside, "0.0.0.0");
     const address = outsideAddress();
     assert.ok(address, "the machine has no address but loopback to try");
     const browser = await launch();
     try {
+      const firstPort = await listen(first, "127.0.0.1");
+      const secondPort = await listen(second, "127.0.0.1");
+      const outsidePort = await listen(outside, "0.0.0.0");
       const tab = await browser.open(`http://127.0.0.1:${firstPort}/`);
       try {
         assert.equal(await tab.evaluate("document.title"), "first");

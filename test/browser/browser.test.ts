@@ -159,11 +159,11 @@ describe("launch", () => {
     const server = createServer((_request, response) =>
       response.writeHead(200, { "content-type": "text/html" }).end("<title>loopback</title>"),
     );
-    server.listen(0, "127.0.0.1");
-    await once(server, "listening");
-    const { port } = server.address() as AddressInfo;
     const browser = await launch();
     try {
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const { port } = server.address() as AddressInfo;
       const tab = await browser.open(`http://localhost:${port}/`);
       try {
         assert.equal(await tab.evaluate("document.title"), "loopback");

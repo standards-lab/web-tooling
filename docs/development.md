@@ -63,6 +63,10 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
 
 ## Workflows
 
+- **User namespaces.** `launch()` runs the browser in a user and network namespace of its own,
+  which GitHub's Ubuntu runners refuse by AppArmor's restriction on unprivileged user namespaces,
+  so CI and the release workflow allow them, by
+  `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, before the check.
 - **Release.** `release.yml` checks out every branch and tag, so the pack commit's parent and main
   are both at hand. The parent must be main's merge commit, so it has two parents of its own. The
   tag's tree must be the tarball's `package/`, file for file. The release action releases the tag
