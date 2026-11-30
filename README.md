@@ -15,9 +15,9 @@ The build lives only in the tag's tree, so the tag installs with no build step, 
 has no scripts. Install it by the tag, as a devDependency:
 
 ```
-pnpm add -D github:standards-lab/web-tooling#v0.1.0
-bun add -d github:standards-lab/web-tooling#v0.1.0
-npm install -D --allow-git=root github:standards-lab/web-tooling#v0.1.0
+pnpm add -D github:standards-lab/web-tooling#v0.2.0
+bun add -d github:standards-lab/web-tooling#v0.2.0
+npm install -D --allow-git=root github:standards-lab/web-tooling#v0.2.0
 ```
 
 npm 12 refuses git dependencies unless `--allow-git` allows them; `root` allows the ones the

@@ -4,7 +4,7 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-11-30
 
 ### Changed
 
@@ -61,4 +61,5 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 - Releases by tag: each `v<version>` tag marks a pack commit on main's merge commit, whose tree is
   the pack, the build included, and its GitHub release carries the tarball.
 
+[0.2.0]: https://github.com/standards-lab/web-tooling/releases/tag/v0.2.0
 [0.1.0]: https://github.com/standards-lab/web-tooling/releases/tag/v0.1.0
