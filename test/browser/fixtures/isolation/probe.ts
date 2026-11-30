@@ -1,7 +1,8 @@
 // The probe of the browser's isolation, run as root of a user and network namespace of its own,
 // its loopback up: it serves a page that imports MODULES modules, holds each module's response,
 // and once Chrome has as many in flight as it opens connections to one host, adds a dummy link
-// and an address in its namespace, then removes them, and releases the responses HOLD_MS after.
+// and an address in its namespace, then removes them, and releases the responses HOLD_MS after;
+// it exits 1 when fewer are in flight IN_FLIGHT_MS after the page is served.
 // It prints, as JSON, the page's modules or the error its import rejected with, and the error
 // text of each request that failed.
 
@@ -14,6 +15,7 @@ import { launch } from "@standards-lab/web-tooling/browser.js";
 const MODULES = 12;
 const CONNECTIONS_PER_HOST = 6;
 const HOLD_MS = 1000;
+const IN_FLIGHT_MS = 10_000;
 
 const changeTheNetwork = () => {
   for (const args of [
@@ -28,10 +30,15 @@ const changeTheNetwork = () => {
 };
 
 let held = 0;
+let stalled: NodeJS.Timeout | undefined;
 let release = () => {};
 const released = new Promise<void>((resolve) => (release = resolve));
 const server = createServer(async (request, response) => {
   if (request.url === "/") {
+    stalled = setTimeout(() => {
+      console.error(`the probe: fewer than ${CONNECTIONS_PER_HOST} requests in flight`);
+      process.exit(1);
+    }, IN_FLIGHT_MS);
     response.writeHead(200, { "content-type": "text/html" });
     response.end(`<script type="module">
       window.loaded = Promise.all(Array.from({ length: ${MODULES} }, (_, i) => import("/m" + i + ".js")))
@@ -40,6 +47,7 @@ const server = createServer(async (request, response) => {
     return;
   }
   if (++held === CONNECTIONS_PER_HOST) {
+    clearTimeout(stalled);
     changeTheNetwork();
     setTimeout(release, HOLD_MS);
   }
