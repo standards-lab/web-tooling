@@ -1,17 +1,21 @@
-// The browser driver: the browser BROWSER_EXECUTABLE names, over the DevTools Protocol on a pipe,
-// with no package between, its pages, and the waits a test makes on a page.
+// The browser driver: the browser BROWSER_EXECUTABLE names, in a network namespace of its own,
+// over the DevTools Protocol on a pipe, with no package between, its pages, and the waits a test
+// makes on a page. The browser reaches the caller's loopback, and nothing else, through a proxy.
 // See docs/internals.md
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- The protocol's results and a page's values
    are JSON whose shape only the caller knows, any as JSON.parse's are, for the caller to type. */
 
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 
 import { alive, ended, kill } from "./group.ts";
+import { proxy } from "./proxy.ts";
+import type { Proxy } from "./proxy.ts";
 
 /** A browser launch started, until it is closed. */
 export interface Browser {
@@ -39,9 +43,65 @@ const settings = { lang: "en-US", tz: "UTC", width: 1280, height: 720 };
 
 const GROUP_ENDING_MS = 2000;
 
+const NAMESPACE = ["--user", "--map-root-user", "--net", "--"];
+
+const RELAY = fileURLToPath(new URL("./relay.js", import.meta.url));
+
+function requireNamespace(): void {
+  const made = spawnSync("unshare", [...NAMESPACE, "ip", "link", "set", "lo", "up"], {
+    encoding: "utf8",
+  });
+  const said = (made.stderr ?? "").trim();
+  if ((made.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") {
+    throw new Error(
+      "launch runs the browser in a network namespace of its own, which needs util-linux's " +
+        "unshare, and finds none on PATH; install util-linux",
+    );
+  }
+  if (made.error) throw new Error(`launch couldn't run unshare: ${made.error.message}`);
+  if (made.status === 0) return;
+  if (/failed to execute ip\b/.test(said)) {
+    throw new Error(
+      "launch brings up the loopback of the browser's network namespace with iproute2's ip, " +
+        "and finds none on PATH; install iproute2",
+    );
+  }
+  if (said.startsWith("unshare:")) {
+    throw new Error(
+      `launch couldn't make the browser's network namespace, as user namespaces are refused ` +
+        `(${said}); allow unprivileged user namespaces, on Ubuntu with ` +
+        "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0",
+    );
+  }
+  throw new Error(
+    `launch couldn't bring up the loopback of the browser's network namespace (ip: ${said})`,
+  );
+}
+
+const PROFILE_PREFIX = "browser-pipe.";
+
+const SOCKET = "proxy.sock";
+
+const SOCKET_PATH_LIMIT = 107;
+
+function requireSocketPath(): void {
+  const path = join(tmpdir(), `${PROFILE_PREFIX}XXXXXX`, SOCKET);
+  const length = Buffer.byteLength(path);
+  if (length > SOCKET_PATH_LIMIT) {
+    throw new Error(
+      `launch serves the browser's proxy on a Unix socket in its profile under TMPDIR, ${path}, ` +
+        `${length} bytes, past the ${SOCKET_PATH_LIMIT} a Unix socket's path may have; set TMPDIR ` +
+        "to a shorter directory",
+    );
+  }
+}
+
 /**
- * Launches the browser BROWSER_EXECUTABLE names, resolving once the protocol answers; rejects
- * when BROWSER_EXECUTABLE is unset.
+ * Launches the browser BROWSER_EXECUTABLE names in a network namespace of its own, a new user and
+ * network namespace with only its loopback up, resolving once the protocol answers. The browser
+ * reaches the caller's loopback, any port, over a SOCKS5 proxy, and no other address. Rejects,
+ * before it starts anything, when BROWSER_EXECUTABLE is unset, the namespace can't be made, or
+ * TMPDIR is too long a path for the proxy's Unix socket, naming what is missing.
  */
 export async function launch(): Promise<Browser> {
   const executable = process.env.BROWSER_EXECUTABLE;
@@ -50,10 +110,28 @@ export async function launch(): Promise<Browser> {
       "BROWSER_EXECUTABLE names no browser; set it to a Chrome or chrome-headless-shell executable",
     );
   }
-  const profile = mkdtempSync(join(tmpdir(), "browser-pipe."));
+  requireNamespace();
+  requireSocketPath();
+  const profile = mkdtempSync(join(tmpdir(), PROFILE_PREFIX));
+  const socket = join(profile, SOCKET);
+  let proxied: Proxy;
+  try {
+    proxied = await proxy(socket);
+  } catch (error) {
+    rmSync(profile, { recursive: true, force: true });
+    throw error;
+  }
   const child = spawn(
-    executable,
+    "unshare",
     [
+      ...NAMESPACE,
+      "sh",
+      "-c",
+      'ip link set lo up && exec "$0" "$@"',
+      process.execPath,
+      RELAY,
+      socket,
+      executable,
       "--headless",
       "--no-sandbox",
       "--remote-debugging-pipe",
@@ -153,6 +231,7 @@ export async function launch(): Promise<Browser> {
       kill(group);
       await ended(group, GROUP_ENDING_MS);
     }
+    await proxied.close();
     rmSync(profile, { recursive: true, force: true });
   };
 

@@ -10,19 +10,44 @@ promises its consumers.
   Chrome's sandbox needs, and the browser loads only the repository's pages, from the loopback
   address. `--host-resolver-rules` fails every name but the loopback address and localhost, so no
   background request leaves the machine.
+- **The network namespace.** Chrome's network change notifier watches netlink in the network
+  namespace it runs in and, on any link or address change, a Docker bridge's veth, Wi-Fi, or a
+  VPN, closes every connection, loopback included, with `net::ERR_NETWORK_CHANGED`; a page loading
+  then fails its module imports. The binary has no switch to turn it off, so `launch()` runs the
+  browser in a user and network namespace of its own, made by util-linux's `unshare`, with only
+  its loopback up, by iproute2's `ip`, where no change ever happens.
+- **No fallback.** Where the namespace can't be made, `launch()` rejects, naming what is missing,
+  rather than start a browser that fails a run at random. It makes a throwaway namespace first,
+  bringing its loopback up, so it rejects before it makes a profile or starts anything; on Ubuntu,
+  AppArmor refuses unprivileged user namespaces until
+  `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
+- **The proxy.** The namespace's loopback is not the caller's, so the browser reaches the caller's
+  servers through a SOCKS5 proxy, any port, HTTP and WebSockets alike, and a served origin's URL is
+  unchanged. Chrome bypasses a proxy for loopback unless `--proxy-bypass-list=<-loopback>` says
+  otherwise. It sends every host to the proxy by name, an address literal included, so no lookup
+  happens in the browser and `--host-resolver-rules` never applies to a page's request; the proxy
+  connects only to 127.0.0.0/8, ::1, and `localhost`, and refuses every other target, which the
+  browser reports as `ERR_SOCKS_CONNECTION_FAILED`.
+- **The Unix socket.** A network namespace shares no port with the caller's, but a Unix socket at a
+  filesystem path crosses it. The relay, `relay.ts`, runs in the namespace on node, listens on its
+  loopback, and carries each of Chrome's proxy connections over the socket in the profile to the
+  SOCKS5 server, `proxy.ts`, which `launch()` runs in the caller's process. The relay starts
+  Chrome as its child with the proxy's flags, and Chrome inherits fds 3 and 4, so the pipe passes
+  through `unshare`, `sh`, and the relay untouched.
 - **The pipe.** Chromium reads commands on its fd 3 and writes replies and events on its fd 4, each
   message one JSON object ended by a NUL. A page is attached with `flatten`, so its commands carry
   its session id on the one pipe.
 - **The page.** A page `Target.createTarget` opens headless has no size until one is emulated.
   Headless hides scrollbars; a page shows them as a user's browser does, so a scrolling region's
   measures and captures match what a user sees.
-- **The process group.** The browser is spawned detached, the leader of a process group of its
-  own, which its renderers and services join, so its ending ends them all: one that outlives the
-  browser writes the profile again after the profile's removal. A parent killed by a signal still
-  ends the group, whose browser exits as its pipe closes. The group's id is the browser's pid; a
+- **The process group.** `unshare` is spawned detached, the leader of a process group of its own,
+  and execs `sh`, which execs the relay; the browser, its renderers, and its services join the
+  group, so its ending ends them all: one that outlives the browser writes the profile again after
+  the profile's removal. A parent killed by a signal still ends the group, whose browser exits as
+  its pipe closes, and whose relay exits as the browser does. The group's id is the relay's pid; a
   spawn that failed has none, and nothing to end.
 - **Closing.** The browser's processes outlive it briefly and write its profile while they do, so
-  `close()` ends the group and waits for it before removing the profile.
+  `close()` ends the group and waits for it, then closes the proxy, before removing the profile.
 - **The exit listener.** A run that ends without closing the browser still ends it and every
   process it started, and removes its profile once they are gone, synchronously, as an exit
   listener must: a process SIGKILL has not yet ended writes the profile again after the removal.

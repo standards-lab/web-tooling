@@ -4,9 +4,18 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-11-30
 
 ### Changed
+
+- `launch()` runs the browser in a user and network namespace of its own, with only its loopback
+  up, so a link or address change on the machine (a Docker bridge, Wi-Fi, a VPN) no longer aborts
+  a page's requests with `ERR_NETWORK_CHANGED`. The browser reaches the caller's loopback servers,
+  any port, HTTP and WebSockets, through a SOCKS5 proxy over a Unix socket in its profile, and is
+  refused every other address, which it reports as `ERR_SOCKS_CONNECTION_FAILED` where it
+  reported `ERR_NAME_NOT_RESOLVED`. The machine now needs util-linux's `unshare`, iproute2's `ip`,
+  and unprivileged user namespaces; `launch()` rejects, naming what is missing, before it starts
+  anything, and never starts the browser without the namespace.
 
 - The repository's tooling takes marathon 0.25.0, chrome-headless-shell 158.0.8127.88,
   `@types/node` 26.6.11, ESLint 10.16.0, and jdx/mise-action v5.4.0.
@@ -52,4 +61,5 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 - Releases by tag: each `v<version>` tag marks a pack commit on main's merge commit, whose tree is
   the pack, the build included, and its GitHub release carries the tarball.
 
+[0.2.0]: https://github.com/standards-lab/web-tooling/releases/tag/v0.2.0
 [0.1.0]: https://github.com/standards-lab/web-tooling/releases/tag/v0.1.0

@@ -565,6 +565,7 @@ function stubbed(
   const dir = scratchDir();
   for (const name of names) symlinkSync(stub, join(dir, name));
   symlinkSync(process.execPath, join(dir, "node"));
+  for (const name of ["unshare", "sh", "ip"]) symlinkSync(which(name), join(dir, name));
   const log = join(dir, "calls.jsonl");
   return {
     env: {
