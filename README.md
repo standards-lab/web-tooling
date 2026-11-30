@@ -119,7 +119,7 @@ fonts(): Fonts
   ships no fonts: the consumer pins the archive and names its install, as it names the browser in
   `BROWSER_EXECUTABLE`. With mise, the consumer takes this repository's `http:dejavu-fonts` pin
   from `mise.toml`, the release at its sha256, and its browser task passes
-  `DEJAVU_FONTS=$(mise where http:dejavu-fonts)`, as this repository's does.
+  `DEJAVU_FONTS=$(mise where http:dejavu-fonts)`, as this repository's browser step does.
 - `fonts()` is the set the process draws in: its `name`, and for DejaVu its `families`, `sans`
   and `mono`, which a test can check a page draws in.
 
@@ -162,7 +162,9 @@ lint-references, type-checks the TypeScript sources and the TypeScript tests wit
 `mise run` task whose server is a grandchild, and packs the build to check the pack's shape: the
 build and nothing else beside the manifest, README, and LICENSE, each export's files and the bin
 packed, the bin executable, and no scripts or runtime dependency in the manifest. The browser tier runs the driver, the server, the font sets, and the
-bin from `dist/` in the pinned chrome-headless-shell. CI runs `mise run install` and the check on
+bin from `dist/` in the pinned chrome-headless-shell. The check runs the step scripts in
+`scripts/check/` in turn and stops at the first that fails; an agent (`MISE_ENV=agent`) also has a
+`check:<step>` task for each. CI runs `mise run install` and the check on
 each pull request to main and each push to it.
 
 [docs/development.md](https://github.com/standards-lab/web-tooling/blob/main/docs/development.md)

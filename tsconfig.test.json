@@ -1,5 +1,5 @@
-// The type check of the suite, mise run types:test: the tests, their helpers, the fixture stub, and
-// the lint's config, against dist/ as a consumer's code is.
+// The type check of the suite, scripts/check/types-test.sh: the tests, their helpers, the fixture
+// stub, the lint's config, and the agent area, against dist/ as a consumer's code is.
 // See docs/development.md
 {
   "extends": "./tsconfig.json",
@@ -12,5 +12,11 @@
     "checkJs": true,
     "rootDir": "."
   },
-  "include": ["test/**/*.ts", "test/browser/fixtures/screenshots/stub.js", "eslint.config.js"]
+  "include": [
+    "test/**/*.ts",
+    "test/browser/fixtures/screenshots/stub.js",
+    "eslint.config.js",
+    ".agent/**/*.ts"
+  ],
+  "exclude": [".agent/state"]
 }

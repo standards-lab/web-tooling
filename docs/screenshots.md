@@ -17,7 +17,7 @@ consumer that checks them needs `@types/node`, or `skipLibCheck`:
 
 ```js
 /** @type {import("@standards-lab/web-tooling/screenshots.js").Description} */
-export default { pages: [{ name: "tools", caption: "Tools", path: "demo/tools.html" }] };
+export default { pages: [{ name: "tools", caption: "Tools", path: "examples/tools.html" }] };
 ```
 
 A description may be a `.ts` module, which Node runs by stripping its types, so it uses erasable
@@ -29,7 +29,7 @@ its own `noEmit` project:
 import type { Description } from "@standards-lab/web-tooling/screenshots.js";
 
 const description: Description = {
-  pages: [{ name: "tools", caption: "Tools", path: "demo/tools.html" }],
+  pages: [{ name: "tools", caption: "Tools", path: "examples/tools.html" }],
 };
 export default description;
 ```

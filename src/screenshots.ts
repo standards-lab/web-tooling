@@ -72,7 +72,7 @@ export interface DescribedPage {
   name: string;
   /** The captions' text, before the profile and scheme, unless a state gives its own. */
   caption: string;
-  /** The page's path under the server's origin, as `demo/tools.html`. */
+  /** The page's path under the server's origin, as `examples/tools.html`. */
   path: string;
   /** The page's captures, in order; one full-page capture by default. */
   states?: DescribedState[];

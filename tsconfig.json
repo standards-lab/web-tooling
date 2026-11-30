@@ -1,4 +1,5 @@
-// The build, src/ into dist/, each module's .js and .d.ts; mise run types checks it with --noEmit.
+// The build, src/ into dist/, each module's .js and .d.ts; the check's source type-check runs it with
+// --noEmit.
 {
   "compilerOptions": {
     "target": "es2024",
