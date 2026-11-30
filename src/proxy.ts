@@ -3,7 +3,7 @@
 // every other target.
 // See docs/internals.md
 
-import { createConnection, createServer, isIPv4, isIPv6 } from "node:net";
+import { BlockList, createConnection, createServer, isIPv4, isIPv6 } from "node:net";
 import type { Socket } from "node:net";
 
 /** A proxy serving, until it is closed. */
@@ -28,9 +28,13 @@ const ADDRESS_NOT_SUPPORTED = 8;
 
 const reply = (code: number): Buffer => Buffer.from([VERSION, code, 0, IPV4, 0, 0, 0, 0, 0, 0]);
 
+const LOOPBACK = new BlockList();
+LOOPBACK.addSubnet("127.0.0.0", 8, "ipv4");
+LOOPBACK.addAddress("::1", "ipv6");
+
 function loopback(host: string): boolean {
-  if (isIPv4(host)) return host.startsWith("127.");
-  if (isIPv6(host)) return host === "::1" || host === "0:0:0:0:0:0:0:1";
+  if (isIPv4(host)) return LOOPBACK.check(host, "ipv4");
+  if (isIPv6(host)) return LOOPBACK.check(host, "ipv6");
   return host.toLowerCase() === "localhost";
 }
 
@@ -80,7 +84,7 @@ function request(buffer: Buffer): Request {
 function negotiate(client: Socket): void {
   let buffer: Buffer = Buffer.alloc(0);
   let greeted = false;
-  const refuse = (code: number) => client.end(reply(code));
+  const refuse = (code: number) => client.resume().end(reply(code));
   const read = (chunk: Buffer) => {
     buffer = Buffer.concat([buffer, chunk]);
     if (!greeted) {
@@ -100,6 +104,7 @@ function negotiate(client: Socket): void {
     client.off("data", read);
     if ("refuse" in asked) return refuse(asked.refuse);
     if (!loopback(asked.host)) return refuse(NOT_ALLOWED);
+    client.pause();
     const target = createConnection({ host: asked.host, port: asked.port });
     let connected = false;
     target.once("connect", () => {
@@ -128,11 +133,8 @@ export async function proxy(path: string): Promise<Proxy> {
     negotiate(client);
   });
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(path, () => {
-      server.off("error", reject);
-      resolve();
-    });
+    server.on("error", reject);
+    server.listen(path, resolve);
   });
   return {
     close: () =>
