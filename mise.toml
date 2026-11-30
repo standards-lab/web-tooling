@@ -29,7 +29,7 @@ linux-x64 = { url = "https://github.com/dejavu-fonts/dejavu-fonts/releases/downl
 
 [tasks.build]
 description = "Build src/ into dist/: tsc's emit, the bin made executable"
-run = "scripts/build.sh"
+run = ["scripts/preflight.sh", "scripts/build.sh"]
 
 [tasks.install]
 description = "Install the pins and node_modules; reads the network"
