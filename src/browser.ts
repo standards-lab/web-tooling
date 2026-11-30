@@ -78,12 +78,30 @@ function requireNamespace(): void {
   );
 }
 
+const PROFILE_PREFIX = "browser-pipe.";
+
+const SOCKET = "proxy.sock";
+
+const SOCKET_PATH_LIMIT = 107;
+
+function requireSocketPath(): void {
+  const path = join(tmpdir(), `${PROFILE_PREFIX}XXXXXX`, SOCKET);
+  const length = Buffer.byteLength(path);
+  if (length > SOCKET_PATH_LIMIT) {
+    throw new Error(
+      `launch serves the browser's proxy on a Unix socket in its profile under TMPDIR, ${path}, ` +
+        `${length} bytes, past the ${SOCKET_PATH_LIMIT} a Unix socket's path may have; set TMPDIR ` +
+        "to a shorter directory",
+    );
+  }
+}
+
 /**
  * Launches the browser BROWSER_EXECUTABLE names in a network namespace of its own, a new user and
  * network namespace with only its loopback up, resolving once the protocol answers. The browser
  * reaches the caller's loopback, any port, over a SOCKS5 proxy, and no other address. Rejects,
- * before it starts anything, when BROWSER_EXECUTABLE is unset or the namespace can't be made,
- * naming what is missing.
+ * before it starts anything, when BROWSER_EXECUTABLE is unset, the namespace can't be made, or
+ * TMPDIR is too long a path for the proxy's Unix socket, naming what is missing.
  */
 export async function launch(): Promise<Browser> {
   const executable = process.env.BROWSER_EXECUTABLE;
@@ -93,8 +111,9 @@ export async function launch(): Promise<Browser> {
     );
   }
   requireNamespace();
-  const profile = mkdtempSync(join(tmpdir(), "browser-pipe."));
-  const socket = join(profile, "proxy.sock");
+  requireSocketPath();
+  const profile = mkdtempSync(join(tmpdir(), PROFILE_PREFIX));
+  const socket = join(profile, SOCKET);
   let proxied: Proxy;
   try {
     proxied = await proxy(socket);

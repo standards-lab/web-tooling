@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -104,6 +112,23 @@ describe("launch", () => {
     });
   });
 
+  test("a TMPDIR too long for the proxy's Unix socket rejects, naming it, before a profile is made", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "browser-test."));
+    try {
+      const long = join(scratch, "d".repeat(100));
+      mkdirSync(long);
+      await withEnv("TMPDIR", long, async () => {
+        await assert.rejects(
+          launch(),
+          /under TMPDIR, .*, \d+ bytes, past the 107 a Unix socket's path may have; set TMPDIR/,
+        );
+      });
+      assert.deepEqual(readdirSync(long), [], "a profile was made");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("the browser's profile is a temporary directory, removed on close", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "browser-test."));
     try {
@@ -169,7 +194,10 @@ describe("launch", () => {
         assert.equal(await tab.evaluate("document.title"), "loopback");
         const started = performance.now();
         await assert.rejects(tab.goto("http://example.com/"), /ERR_SOCKS_CONNECTION_FAILED/);
-        assert.ok(performance.now() - started < 1000, "the failure took a lookup's time");
+        assert.ok(
+          performance.now() - started < 1000,
+          "the proxy's refusal took longer than a refusal on the machine",
+        );
         await assert.rejects(
           tab.goto(`http://page.localhost:${port}/`),
           /ERR_SOCKS_CONNECTION_FAILED/,
