@@ -9,8 +9,11 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
   install` is the one task that reads the network, installing every pin `mise.toml` names, the
   DejaVu fonts included, and `node_modules`. CI runs it before the check. Each step of the check,
   and the build, fails naming it through `scripts/preflight.sh` when a tool it needs is missing.
-- **chrome-headless-shell.** Chrome for Testing publishes no checksums, so the sha256 and size are
-  taken from the download by hand at each bump. mise caches downloads by checksum: a version
+- **chrome-headless-shell.** Chrome for Testing publishes no checksums, so each platform's sha256
+  and size, `linux-x64`, `macos-arm64`, and `macos-x64`, are taken from its download by hand at
+  each bump; `mise outdated` reports the one version all three share. Each zip holds one
+  directory, which mise strips, so `mise which chrome-headless-shell` finds the executable at the
+  install's top on every platform. mise caches downloads by checksum: a version
   bumped without its sha256 installs the old build, so preflight holds the installed browser's
   `--version` to the pin.
 - **dejavu-fonts.** The pinned DejaVu font set a browser test file can choose
@@ -18,7 +21,7 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
   faces of Ubuntu's fonts-dejavu-core, so a local run never proves a page in the machine's fonts
   alone. A consumer pins the same tool and names its install in `DEJAVU_FONTS`, as the check's
   browser step does. DejaVu publishes no checksums either, so the sha256 and size are taken by hand
-  at each bump, and preflight holds the archive's README, which names its version, to the pin. The
+  at each bump, the same archive's for each platform, and preflight holds the archive's README, which names its version, to the pin. The
   archive's LICENSE holds its license: Bitstream Vera's, with DejaVu's changes in the public
   domain.
 - **pnpm's release age.** In `pnpm-workspace.yaml`, `minimumReleaseAge: 0` is Web Elemental's
@@ -63,6 +66,9 @@ reader changing them. The [README](../README.md#development) lists the tasks to 
 
 ## Workflows
 
+- **macOS.** CI runs the install and the check on `macos-latest` too, every step the same as on
+  Linux, with no sysctl: macOS has no network namespace for the browser. The tests of Linux's
+  namespace and proxy skip there, naming the platform. The scripts keep to bash 3.2, macOS's own.
 - **User namespaces.** `launch()` runs the browser in a user and network namespace of its own,
   which GitHub's Ubuntu runners refuse by AppArmor's restriction on unprivileged user namespaces,
   so CI and the release workflow allow them, by

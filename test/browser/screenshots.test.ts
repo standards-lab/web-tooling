@@ -558,6 +558,10 @@ interface Call {
   tty: boolean;
 }
 
+const OPENER = process.platform === "darwin" ? "open" : "xdg-open";
+
+const NAMESPACE_TOOLS = process.platform === "linux" ? ["unshare", "sh", "ip"] : [];
+
 function stubbed(
   names: string[],
   statuses: Record<string, number> = {},
@@ -565,7 +569,7 @@ function stubbed(
   const dir = scratchDir();
   for (const name of names) symlinkSync(stub, join(dir, name));
   symlinkSync(process.execPath, join(dir, "node"));
-  for (const name of ["unshare", "sh", "ip"]) symlinkSync(which(name), join(dir, name));
+  for (const name of NAMESPACE_TOOLS) symlinkSync(which(name), join(dir, name));
   const log = join(dir, "calls.jsonl");
   return {
     env: {
@@ -592,6 +596,10 @@ function which(name: string): string {
 
 const quote = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`;
 
+const IN_A_NEW_SESSION =
+  "my $child = fork // die $!; if ($child) { waitpid($child, 0); exit($? >> 8) } " +
+  "POSIX::setsid() // die $!; exec @ARGV or die $!";
+
 function runInPty(
   args: string[],
   { env, setsid = false }: { env: Record<string, string>; setsid?: boolean },
@@ -600,13 +608,17 @@ function runInPty(
   const command = [
     ...Object.entries(env).map(([name, value]) => `${name}=${quote(value)}`),
     "exec",
-    ...(setsid ? [quote(which("setsid")), "-w"] : []),
+    ...(setsid ? [quote(which("perl")), "-MPOSIX", "-e", quote(IN_A_NEW_SESSION)] : []),
     ...[bin, description, ...args].map(quote),
     `2>${quote(stderrFile)}`,
   ].join(" ");
   const childEnv = { ...process.env };
   delete childEnv.NVIM;
-  const child = spawn("script", ["-qec", command, "/dev/null"], {
+  const inPty =
+    process.platform === "linux"
+      ? ["-qec", command, "/dev/null"]
+      : ["-q", "/dev/null", "sh", "-c", command];
+  const child = spawn("script", inPty, {
     env: childEnv,
     stdio: ["ignore", "pipe", "inherit"],
   });
@@ -640,7 +652,7 @@ const ICAT = ["--transfer-mode=stream", "--align=left", "--fit=both"];
 describe("--output terminal", () => {
   test("is the default; with stdout not a terminal, it prints, says why, calls no icat, and removes its files", async () => {
     const dir = join(scratchDir(), "made");
-    const stubs = stubbed(["kitten", "kitty", "xdg-open"]);
+    const stubs = stubbed(["kitten", "kitty", OPENER]);
     const result = await run([...TWO_PAGE_ARGS, "--dir", dir], { env: stubs.env });
     assert.equal(result.code, 0, result.stderr);
     assert.equal(result.stdout, printed(dir, TWO_PAGES));
@@ -732,7 +744,7 @@ describe("--output terminal", () => {
   });
 
   test("with neither kitten nor kitty, it falls back", async () => {
-    const stubs = stubbed(["xdg-open"]);
+    const stubs = stubbed([OPENER]);
     const result = await runInPty(["--page", "focus", "--scheme", "light"], { env: stubs.env });
     assert.equal(result.code, 0, result.stderr);
     assert.equal(result.stderr, fallback("kitten not found"));
@@ -796,7 +808,7 @@ describe("--output browser", () => {
 
   test("writes index.html beside the files, every tile in order under its caption, and opens it", async () => {
     const dir = join(scratchDir(), "made");
-    const stubs = stubbed(["xdg-open", "kitten"]);
+    const stubs = stubbed([OPENER, "kitten"]);
     const result = await run(["--output", "browser", ...TWO_PAGE_ARGS, "--dir", dir], {
       env: stubs.env,
     });
@@ -806,7 +818,7 @@ describe("--output browser", () => {
     assert.equal(result.stdout, `${printed(dir, TWO_PAGES)}the gallery\n  ${page}\n`);
     assert.deepEqual(
       stubs.calls().map(({ name, args }) => [name, ...args]),
-      [["xdg-open", pathToFileURL(page).href]],
+      [[OPENER, pathToFileURL(page).href]],
     );
     assert.deepEqual(
       readdirSync(dir).sort(),
@@ -825,7 +837,7 @@ describe("--output browser", () => {
   });
 
   test("a failed open prints the gallery's path and exits 1, the files kept", async () => {
-    for (const stubs of [stubbed(["xdg-open"], { "xdg-open": 4 }), stubbed([])]) {
+    for (const stubs of [stubbed([OPENER], { [OPENER]: 4 }), stubbed([])]) {
       const dir = join(scratchDir(), "made");
       const result = await run(["--output", "browser", "--page", "focus", "--dir", dir], {
         env: stubs.env,
@@ -834,7 +846,7 @@ describe("--output browser", () => {
       const page = join(dir, "index.html");
       assert.equal(
         result.stderr,
-        `web-screenshots: xdg-open could not open the gallery; open ${page}\n`,
+        `web-screenshots: ${OPENER} could not open the gallery; open ${page}\n`,
       );
       assert.equal(readdirSync(dir).length, 3);
     }

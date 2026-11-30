@@ -3,13 +3,14 @@
 // so ending the group ends them all.
 // See docs/internals.md
 
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 /**
- * Whether any process of the group is alive. Linux's /proc tells a live process from a zombie,
- * which is dead but counts toward the group until its parent reaps it, as the group's leader is
- * until the event loop runs again; elsewhere signal 0 tests the group, zombies included, so a wait
- * on it there waits out its deadline.
+ * Whether any process of the group is alive, a zombie not counting: a zombie is dead, though it
+ * counts toward the group until its parent reaps it, as the group's leader does until the event
+ * loop runs again. Linux's /proc gives each process's state and group; elsewhere, on macOS, ps
+ * does.
  */
 export function alive(group: number): boolean {
   if (existsSync("/proc/self/stat")) {
@@ -27,12 +28,14 @@ export function alive(group: number): boolean {
     }
     return false;
   }
-  try {
-    process.kill(-group, 0);
-    return true;
-  } catch {
-    return false;
+  const listed = spawnSync("ps", ["-A", "-o", "pgid=,stat="], { encoding: "utf8" });
+  if (listed.status !== 0) {
+    throw new Error(`ps couldn't list the processes: ${listed.error?.message ?? listed.stderr}`);
   }
+  return listed.stdout.split("\n").some((row) => {
+    const [pgid, state] = row.trim().split(/\s+/);
+    return Number(pgid) === group && state !== undefined && !/^[ZX]/.test(state);
+  });
 }
 
 /** Sends the group the signal, SIGKILL by default, when any of it is left. */

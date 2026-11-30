@@ -10,7 +10,17 @@ promises its consumers.
   Chrome's sandbox needs, and the browser loads only the repository's pages, from the loopback
   address. `--host-resolver-rules` fails every name but the loopback address and localhost, so no
   background request leaves the machine.
-- **The network namespace.** Chrome's network change notifier watches netlink in the network
+- **The platform.** `launch()` chooses how to run the browser by `process.platform`, never by
+  what failed: Linux's network namespace below on Linux, the browser started directly on macOS,
+  and a rejection naming the platform elsewhere, before anything starts. macOS has no network
+  namespaces, so there the browser runs in the machine's network, as every launch did before the
+  namespace, with `--host-resolver-rules` keeping every request on the machine. That leaves a
+  macOS run exposed to the network change notifier's aborts, on Wi-Fi or VPN changes; Docker
+  Desktop runs its networks in a VM, so its churn is expected not to reach the Mac's interfaces,
+  though nothing here proves it. It is not a fallback: a Linux machine that can't make the
+  namespace still rejects, since a browser there that a Docker bridge can abort at random fails
+  a run with no sign of why.
+- **The network namespace.** On Linux, Chrome's network change notifier watches netlink in the network
   namespace it runs in and, on any link or address change, a Docker bridge's veth, Wi-Fi, or a
   VPN, closes every connection, loopback included, with `net::ERR_NETWORK_CHANGED`; a page loading
   then fails its module imports. The binary has no switch to turn it off, so `launch()` runs the
@@ -56,7 +66,10 @@ promises its consumers.
 
 ## group.ts: a process group's ending
 
-- **Liveness.** A `/proc/<pid>/stat` line's fields after the command's closing parenthesis are the
+- **Liveness.** A live process counts and a zombie does not: an exit listener, which can't let
+  node reap the group's leader, would otherwise wait out its whole deadline. On Linux, `/proc`
+  gives each process's state and group; macOS has no `/proc`, so `ps -A -o pgid=,stat=` gives
+  them there, a state starting with `Z` a zombie. A `/proc/<pid>/stat` line's fields after the command's closing parenthesis are the
   state, the parent's pid, and the group. A process that ends while `/proc` is read is skipped.
 - **Ending.** `kill` ignores the error a group already gone raises (ESRCH).
 

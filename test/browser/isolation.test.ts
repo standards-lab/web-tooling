@@ -9,6 +9,7 @@ import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { launch } from "@standards-lab/web-tooling/browser.js";
+import { linuxOnly } from "../support/platform.ts";
 
 const probe = join(import.meta.dirname, "fixtures/isolation/probe.ts");
 
@@ -36,7 +37,7 @@ function outsideAddress(): string | undefined {
     .find((address) => address && address.family === "IPv4" && !address.internal)?.address;
 }
 
-describe("the browser's network namespace", () => {
+describe("the browser's network namespace", { skip: linuxOnly }, () => {
   test("a link or address change in the caller's namespace aborts none of a page's requests", async () => {
     const child = spawn(
       "unshare",
@@ -65,8 +66,10 @@ describe("the browser's network namespace", () => {
       Array.from({ length: 12 }, (_, i) => `/m${i}.js`),
     );
   });
+});
 
-  test("a page reaches each of the caller's loopback servers, over HTTP and WebSockets, and no other address", async () => {
+describe("the caller's loopback", () => {
+  test("a page reaches each of the caller's loopback servers, over HTTP and WebSockets", async () => {
     const first = createServer((_request, response) =>
       response.writeHead(200, { "content-type": "text/html" }).end("<title>first</title>"),
     );
@@ -74,16 +77,10 @@ describe("the browser's network namespace", () => {
       response.writeHead(200, { "content-type": "text/html" }).end("<title>second</title>"),
     );
     second.on("upgrade", greet);
-    let reachedOutside = 0;
-    const outside = createServer((_request, response) => response.end());
-    outside.on("connection", () => reachedOutside++);
-    const address = outsideAddress();
-    assert.ok(address, "the machine has no address but loopback to try");
     const browser = await launch();
     try {
       const firstPort = await listen(first, "127.0.0.1");
       const secondPort = await listen(second, "127.0.0.1");
-      const outsidePort = await listen(outside, "0.0.0.0");
       const tab = await browser.open(`http://127.0.0.1:${firstPort}/`);
       try {
         assert.equal(await tab.evaluate("document.title"), "first");
@@ -97,6 +94,27 @@ describe("the browser's network namespace", () => {
         );
         await tab.goto(`http://localhost:${secondPort}/`);
         assert.equal(await tab.evaluate("document.title"), "second");
+      } finally {
+        await tab.close();
+      }
+    } finally {
+      await browser.close();
+      first.close();
+      second.close();
+    }
+  });
+
+  test("a page reaches no address but the loopback", { skip: linuxOnly }, async () => {
+    let reachedOutside = 0;
+    const outside = createServer((_request, response) => response.end());
+    outside.on("connection", () => reachedOutside++);
+    const address = outsideAddress();
+    assert.ok(address, "the machine has no address but loopback to try");
+    const browser = await launch();
+    try {
+      const outsidePort = await listen(outside, "0.0.0.0");
+      const tab = await browser.open("about:blank");
+      try {
         await assert.rejects(
           tab.goto(`http://${address}:${outsidePort}/`),
           /ERR_SOCKS_CONNECTION_FAILED/,
@@ -107,8 +125,6 @@ describe("the browser's network namespace", () => {
       }
     } finally {
       await browser.close();
-      first.close();
-      second.close();
       outside.close();
     }
   });
