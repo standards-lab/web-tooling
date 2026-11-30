@@ -4,6 +4,13 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The repository's tooling takes marathon 0.25.0, chrome-headless-shell 158.0.8127.88,
+  `@types/node` 26.6.11, ESLint 10.16.0, and jdx/mise-action v5.4.0.
+
 ## [0.1.0] - 2026-11-18
 
 ### Added
