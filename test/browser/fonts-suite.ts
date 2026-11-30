@@ -228,14 +228,10 @@ function machineSuite(): void {
     test("the set is the machine's fonts", () => {
       assert.deepEqual(fonts(), { name: "the machine's fonts" });
     });
-    const machine = fontsLinuxOnly ? undefined : machineFamily();
+    const machine = machineFamily();
     test(
       "a family the machine's fontconfig lists outside DejaVu draws in that family",
-      {
-        skip:
-          fontsLinuxOnly ||
-          (machine ? false : "fc-list lists no family outside DejaVu, or is missing"),
-      },
+      { skip: machine ? false : "fc-list lists no family outside DejaVu, or is missing" },
       async () => {
         const [faces] = await drawn([machine![0]]);
         const drawnFamilies = faces.map(({ familyName }) => familyName);
