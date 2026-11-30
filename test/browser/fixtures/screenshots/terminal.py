@@ -13,7 +13,10 @@ import sys
 def run_in_pty(command):
     pid, terminal = pty.fork()
     if pid == 0:
-        os.execvp("sh", ["sh", "-c", command])
+        try:
+            os.execvp("sh", ["sh", "-c", command])
+        finally:
+            os._exit(127)
     copy_terminal(terminal)
     _, status = os.waitpid(pid, 0)
     code = os.waitstatus_to_exitcode(status)

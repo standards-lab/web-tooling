@@ -598,7 +598,8 @@ function which(name: string): string {
 const quote = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`;
 
 const IN_A_NEW_SESSION =
-  "my $child = fork // die $!; if ($child) { waitpid($child, 0); exit($? >> 8) } " +
+  "my $child = fork // die $!; " +
+  "if ($child) { waitpid($child, 0); exit($? & 127 ? 128 + ($? & 127) : $? >> 8) } " +
   "POSIX::setsid() // die $!; exec @ARGV or die $!";
 
 function runInPty(
