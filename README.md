@@ -108,7 +108,8 @@ const app = await start("mise", ["run", "dev"], {
 await app.stop();
 ```
 
-`./fonts.js` chooses the font set a test file's browser draws in, before the file launches it:
+`./fonts.js`, Linux only, chooses the font set a test file's browser draws in, before the file
+launches it; elsewhere each export throws, naming the platform:
 
 ```ts
 useDejaVu(): () => void

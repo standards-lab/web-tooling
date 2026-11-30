@@ -9,8 +9,8 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 /**
  * Whether any process of the group is alive, a zombie not counting: a zombie is dead, though it
  * counts toward the group until its parent reaps it, as the group's leader does until the event
- * loop runs again. Linux's /proc gives each process's state and group; elsewhere, on macOS, ps
- * does.
+ * loop runs again. Linux's /proc gives each process's state and group; elsewhere, on macOS, /bin/ps
+ * does, by its path, whatever PATH holds.
  */
 export function alive(group: number): boolean {
   if (existsSync("/proc/self/stat")) {
@@ -28,7 +28,7 @@ export function alive(group: number): boolean {
     }
     return false;
   }
-  const listed = spawnSync("ps", ["-A", "-o", "pgid=,stat="], { encoding: "utf8" });
+  const listed = spawnSync("/bin/ps", ["-A", "-o", "pgid=,stat="], { encoding: "utf8" });
   if (listed.status !== 0) {
     throw new Error(`ps couldn't list the processes: ${listed.error?.message ?? listed.stderr}`);
   }

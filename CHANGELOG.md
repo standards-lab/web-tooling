@@ -8,18 +8,20 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 
 ### Added
 
-- macOS support. `launch()` chooses how to run the browser by platform: on Linux in its own
-  network namespace, as in 0.2.0; on macOS, which has no network namespaces, directly, in the
-  machine's network, resolving only the loopback names, where a network change (Wi-Fi, a VPN)
-  can still abort a page's requests with `ERR_NETWORK_CHANGED`. On any other platform it rejects,
-  naming the platform, before it starts anything.
+- macOS support, but for the font module, `./fonts.js`, which stays Linux-only: `useDejaVu()` and
+  `fonts()` throw on any other platform, naming it, since Chrome reads fontconfig only on Linux.
+  `launch()` chooses how to run the browser by platform: on Linux in its own network namespace,
+  as in 0.2.0; on macOS, which has no network namespaces, directly, in the machine's network,
+  resolving only the loopback names, where a network change (Wi-Fi, a VPN) can still abort a
+  page's requests with `ERR_NETWORK_CHANGED`. On any other platform it rejects, naming the
+  platform, before it starts anything.
 - The pins take chrome-headless-shell and the DejaVu fonts for `macos-arm64` and `macos-x64`, and
   CI runs the install and the check on macOS too.
 
 ### Changed
 
 - A process group's liveness, which `close()`, the exit listener, and `start()`'s `stop()` wait
-  on, comes from `ps` where there is no `/proc`, still counting no zombie.
+  on, comes from `/bin/ps`, by its path, where there is no `/proc`, still counting no zombie.
 - `web-screenshots --output browser` opens the gallery with `open` on macOS.
 - `launch()` rejects with the spawn's error, its profile removed, when `BROWSER_EXECUTABLE` can't
   be started.

@@ -68,8 +68,8 @@ promises its consumers.
 
 - **Liveness.** A live process counts and a zombie does not: an exit listener, which can't let
   node reap the group's leader, would otherwise wait out its whole deadline. On Linux, `/proc`
-  gives each process's state and group; macOS has no `/proc`, so `ps -A -o pgid=,stat=` gives
-  them there, a state starting with `Z` a zombie. A `/proc/<pid>/stat` line's fields after the command's closing parenthesis are the
+  gives each process's state and group; macOS has no `/proc`, so `/bin/ps -A -o pgid=,stat=` gives
+  them there, by its path, as a caller's PATH may hold no `ps`, a state starting with `Z` a zombie. A `/proc/<pid>/stat` line's fields after the command's closing parenthesis are the
   state, the parent's pid, and the group. A process that ends while `/proc` is read is skipped.
 - **Ending.** `kill` ignores the error a group already gone raises (ESRCH).
 
@@ -90,6 +90,13 @@ promises its consumers.
   so none holds the caller open.
 - **Stopping.** The command, the group's leader, is gone once the group is; its exit is reported
   once node reaps it, so `stop()` awaits the exit after the group's ending.
+
+## fonts.ts: the font sets
+
+- **Linux only.** A font set is a fontconfig file the browser reads, and Chrome reads fontconfig
+  only on Linux; on macOS it finds fonts through CoreText, which always offers the system's own,
+  so no set can be pinned there, nor the font list read. `useDejaVu()` and `fonts()` throw on any
+  other platform, before writing anything, rather than let a test believe it draws in DejaVu.
 
 ## server.ts: the static server
 

@@ -1,7 +1,8 @@
 import { after } from "node:test";
 
 import { useDejaVu } from "@standards-lab/web-tooling/fonts.js";
+import { fontsLinuxOnly } from "../support/platform.ts";
+import { fontSuite } from "./fonts-suite.ts";
 
-const remove = useDejaVu();
-await import("./fonts-suite.ts");
-after(remove);
+if (!fontsLinuxOnly) after(useDejaVu());
+fontSuite("DejaVu");

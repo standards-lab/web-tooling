@@ -4,6 +4,8 @@
 
 import { execFileSync } from "node:child_process";
 
+const PS = process.platform === "darwin" ? "/bin/ps" : "ps";
+
 interface Listed {
   pid: number;
   parent: number;
@@ -12,7 +14,7 @@ interface Listed {
 }
 
 function listed(): Listed[] {
-  return execFileSync("ps", ["-A", "-o", "pid=,ppid=,pgid=,stat="], { encoding: "utf8" })
+  return execFileSync(PS, ["-A", "-o", "pid=,ppid=,pgid=,stat="], { encoding: "utf8" })
     .split("\n")
     .filter((row) => row.trim())
     .map((row) => {
