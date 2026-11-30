@@ -13,7 +13,7 @@ const code = ["**/*.js", "**/*.ts"];
 const packageSpecifier = "^(?!node:|\\.{1,2}/)";
 
 export default defineConfig([
-  { ignores: ["dist/"] },
+  { ignores: ["dist/", ".agent/state/"] },
   { files: code, extends: [js.configs.recommended, tseslint.configs.recommended] },
   { files: code, languageOptions: { globals: globals.node } },
   {
