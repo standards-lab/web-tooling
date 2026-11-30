@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import {
+  closeSync,
+  constants,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   rmSync,
@@ -618,15 +621,23 @@ function runInPty(
     process.platform === "linux"
       ? ["-qec", command, "/dev/null"]
       : ["-q", "/dev/null", "sh", "-c", command];
-  const child = spawn("script", inPty, {
+  const stdin = join(scratchDir(), "stdin");
+  execFileSync("mkfifo", [stdin]);
+  const opening = openSync(stdin, constants.O_RDONLY | constants.O_NONBLOCK);
+  const held = openSync(stdin, constants.O_WRONLY);
+  closeSync(opening);
+  const child = spawn("sh", ["-c", 'exec script "$@" < "$0"', stdin, ...inPty], {
     env: childEnv,
-    stdio: ["pipe", "pipe", "inherit"],
+    stdio: ["ignore", "pipe", "inherit"],
   });
-  child.once("exit", () => child.stdin.end());
+  child.once("exit", () => closeSync(held));
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (chunk) => (stdout += chunk));
   return new Promise((resolve, reject) => {
-    child.once("error", reject);
+    child.once("error", (error) => {
+      closeSync(held);
+      reject(error);
+    });
     child.once("close", (code) =>
       resolve({
         code,
