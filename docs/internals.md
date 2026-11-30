@@ -41,9 +41,10 @@ promises its consumers.
   Headless hides scrollbars; a page shows them as a user's browser does, so a scrolling region's
   measures and captures match what a user sees.
 - **The process group.** `unshare` is spawned detached, the leader of a process group of its own,
-  and execs `sh`, then the relay, which the browser, its renderers, and its services join, so its ending ends them all: one that outlives the
-  browser writes the profile again after the profile's removal. A parent killed by a signal still
-  ends the group, whose browser exits as its pipe closes. The group's id is the browser's pid; a
+  and execs `sh`, which execs the relay; the browser, its renderers, and its services join the
+  group, so its ending ends them all: one that outlives the browser writes the profile again after
+  the profile's removal. A parent killed by a signal still ends the group, whose browser exits as
+  its pipe closes, and whose relay exits as the browser does. The group's id is the relay's pid; a
   spawn that failed has none, and nothing to end.
 - **Closing.** The browser's processes outlive it briefly and write its profile while they do, so
   `close()` ends the group and waits for it, then closes the proxy, before removing the profile.
