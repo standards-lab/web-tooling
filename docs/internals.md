@@ -10,12 +10,21 @@ promises its consumers.
   Chrome's sandbox needs, and the browser loads only the repository's pages, from the loopback
   address. `--host-resolver-rules` fails every name but the loopback address and localhost, so no
   background request leaves the machine.
-- **The network namespace.** Chrome's network change notifier watches netlink in the network
-  namespace it runs in and, on any link or address change, a Docker bridge's veth, Wi-Fi, or a
-  VPN, closes every connection, loopback included, with `net::ERR_NETWORK_CHANGED`; a page loading
+- **The platform.** `launch()` chooses how to run the browser by `process.platform`, never by what
+  failed: Linux's network namespace below on Linux, the browser started directly on macOS, and a
+  rejection naming the platform elsewhere, before anything starts. macOS has no network namespaces,
+  so there the browser runs in the machine's network, with `--host-resolver-rules` keeping every
+  request on the machine. That leaves a macOS run exposed to the network change notifier's aborts,
+  on Wi-Fi or VPN changes; Docker Desktop runs its networks in a VM, so its churn is expected not to
+  reach the Mac's interfaces, though nothing here proves it. It is not a fallback: a Linux machine
+  that can't make the namespace still rejects, since a browser there that a Docker bridge can abort
+  at random fails a run with no sign of why.
+- **The network namespace.** On Linux, Chrome's network change notifier watches netlink in the
+  network namespace it runs in and, on any link or address change, a Docker bridge's veth, Wi-Fi, or
+  a VPN, closes every connection, loopback included, with `net::ERR_NETWORK_CHANGED`; a page loading
   then fails its module imports. The binary has no switch to turn it off, so `launch()` runs the
-  browser in a user and network namespace of its own, made by util-linux's `unshare`, with only
-  its loopback up, by iproute2's `ip`, where no change ever happens.
+  browser in a user and network namespace of its own, made by util-linux's `unshare`, with only its
+  loopback up, by iproute2's `ip`, where no change ever happens.
 - **No fallback.** Where the namespace can't be made, `launch()` rejects, naming what is missing,
   rather than start a browser that fails a run at random. It makes a throwaway namespace first,
   bringing its loopback up, so it rejects before it makes a profile or starts anything; on Ubuntu,
@@ -56,8 +65,12 @@ promises its consumers.
 
 ## group.ts: a process group's ending
 
-- **Liveness.** A `/proc/<pid>/stat` line's fields after the command's closing parenthesis are the
-  state, the parent's pid, and the group. A process that ends while `/proc` is read is skipped.
+- **Liveness.** A live process counts and a zombie does not: an exit listener, which can't let node
+  reap the group's leader, would otherwise wait out its whole deadline. On Linux, `/proc` gives each
+  process's state and group; macOS has no `/proc`, so `/bin/ps -A -o pgid=,stat=` gives them there,
+  by its path, as a caller's PATH may hold no `ps`, a state starting with `Z` a zombie. A
+  `/proc/<pid>/stat` line's fields after the command's closing parenthesis are the state, the
+  parent's pid, and the group. A process that ends while `/proc` is read is skipped.
 - **Ending.** `kill` ignores the error a group already gone raises (ESRCH).
 
 ## process.ts: the process helper
@@ -77,6 +90,13 @@ promises its consumers.
   so none holds the caller open.
 - **Stopping.** The command, the group's leader, is gone once the group is; its exit is reported
   once node reaps it, so `stop()` awaits the exit after the group's ending.
+
+## fonts.ts: the font sets
+
+- **Linux only.** A font set is a fontconfig file the browser reads, and Chrome reads fontconfig
+  only on Linux; on macOS it finds fonts through CoreText, which always offers the system's own,
+  so no set can be pinned there, nor the font list read. `useDejaVu()` and `fonts()` throw on any
+  other platform, before writing anything, rather than let a test believe it draws in DejaVu.
 
 ## server.ts: the static server
 

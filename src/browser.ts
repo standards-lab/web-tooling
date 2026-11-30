@@ -1,6 +1,7 @@
-// The browser driver: the browser BROWSER_EXECUTABLE names, in a network namespace of its own,
-// over the DevTools Protocol on a pipe, with no package between, its pages, and the waits a test
-// makes on a page. The browser reaches the caller's loopback, and nothing else, through a proxy.
+// The browser driver: the browser BROWSER_EXECUTABLE names, over the DevTools Protocol on a pipe,
+// with no package between, its pages, and the waits a test makes on a page. On Linux the browser
+// runs in a network namespace of its own and reaches the caller's loopback, and nothing else,
+// through a proxy; on macOS it runs in the caller's network.
 // See docs/internals.md
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- The protocol's results and a page's values
@@ -78,6 +79,18 @@ function requireNamespace(): void {
   );
 }
 
+const SUPPORTED = ["linux", "darwin"] as const;
+
+function requirePlatform(): (typeof SUPPORTED)[number] {
+  const platform = SUPPORTED.find((supported) => supported === process.platform);
+  if (!platform) {
+    throw new Error(
+      `launch doesn't run on ${process.platform}; web-tooling supports Linux and macOS`,
+    );
+  }
+  return platform;
+}
+
 const PROFILE_PREFIX = "browser-pipe.";
 
 const SOCKET = "proxy.sock";
@@ -97,33 +110,52 @@ function requireSocketPath(): void {
 }
 
 /**
- * Launches the browser BROWSER_EXECUTABLE names in a network namespace of its own, a new user and
- * network namespace with only its loopback up, resolving once the protocol answers. The browser
- * reaches the caller's loopback, any port, over a SOCKS5 proxy, and no other address. Rejects,
- * before it starts anything, when BROWSER_EXECUTABLE is unset, the namespace can't be made, or
- * TMPDIR is too long a path for the proxy's Unix socket, naming what is missing.
+ * Launches the browser BROWSER_EXECUTABLE names, resolving once the protocol answers. On Linux it
+ * runs in a network namespace of its own, a new user and network namespace with only its loopback
+ * up, and reaches the caller's loopback, any port, over a SOCKS5 proxy, and no other address. On
+ * macOS, which has no network namespaces, it runs in the caller's network, resolving only the
+ * loopback names. Rejects, before it starts anything, on any other platform, when
+ * BROWSER_EXECUTABLE is unset, or, on Linux, when the namespace can't be made or TMPDIR is too
+ * long a path for the proxy's Unix socket, naming what is missing.
  */
 export async function launch(): Promise<Browser> {
+  const platform = requirePlatform();
   const executable = process.env.BROWSER_EXECUTABLE;
   if (!executable) {
     throw new Error(
       "BROWSER_EXECUTABLE names no browser; set it to a Chrome or chrome-headless-shell executable",
     );
   }
-  requireNamespace();
-  requireSocketPath();
-  const profile = mkdtempSync(join(tmpdir(), PROFILE_PREFIX));
-  const socket = join(profile, SOCKET);
-  let proxied: Proxy;
-  try {
-    proxied = await proxy(socket);
-  } catch (error) {
-    rmSync(profile, { recursive: true, force: true });
-    throw error;
+  if (platform === "linux") {
+    requireNamespace();
+    requireSocketPath();
   }
-  const child = spawn(
-    "unshare",
-    [
+  const profile = mkdtempSync(join(tmpdir(), PROFILE_PREFIX));
+  const flags = [
+    "--headless",
+    "--no-sandbox",
+    "--remote-debugging-pipe",
+    `--user-data-dir=${profile}`,
+    `--lang=${settings.lang}`,
+    "--no-first-run",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
+    "about:blank",
+  ];
+  let proxied: Proxy | undefined;
+  let command = executable;
+  let args = flags;
+  if (platform === "linux") {
+    const socket = join(profile, SOCKET);
+    try {
+      proxied = await proxy(socket);
+    } catch (error) {
+      rmSync(profile, { recursive: true, force: true });
+      throw error;
+    }
+    command = "unshare";
+    args = [
       ...NAMESPACE,
       "sh",
       "-c",
@@ -132,23 +164,14 @@ export async function launch(): Promise<Browser> {
       RELAY,
       socket,
       executable,
-      "--headless",
-      "--no-sandbox",
-      "--remote-debugging-pipe",
-      `--user-data-dir=${profile}`,
-      `--lang=${settings.lang}`,
-      "--no-first-run",
-      "--disable-background-networking",
-      "--disable-component-update",
-      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost",
-      "about:blank",
-    ],
-    {
-      detached: true,
-      stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
-      env: { ...process.env, TZ: settings.tz, TMPDIR: profile },
-    },
-  );
+      ...flags,
+    ];
+  }
+  const child = spawn(command, args, {
+    detached: true,
+    stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
+    env: { ...process.env, TZ: settings.tz, TMPDIR: profile },
+  });
   const errors = child.stdio[2] as Readable;
   const commands = child.stdio[3] as Writable;
   const replies = child.stdio[4] as Readable;
@@ -162,7 +185,13 @@ export async function launch(): Promise<Browser> {
     { resolve: (result: any) => void; reject: (error: Error) => void }
   >();
   const listeners = new Map<string, (params: any) => void>();
-  const exited = new Promise((resolve) => child.once("exit", resolve));
+  const exited = new Promise((resolve) => {
+    child.once("exit", resolve);
+    child.once("error", (error) => {
+      log = error.message;
+      resolve(undefined);
+    });
+  });
   let gone = false;
   const fail = () => {
     gone = true;
@@ -231,7 +260,7 @@ export async function launch(): Promise<Browser> {
       kill(group);
       await ended(group, GROUP_ENDING_MS);
     }
-    await proxied.close();
+    await proxied?.close();
     rmSync(profile, { recursive: true, force: true });
   };
 

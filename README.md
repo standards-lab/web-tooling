@@ -15,9 +15,9 @@ The build lives only in the tag's tree, so the tag installs with no build step, 
 has no scripts. Install it by the tag, as a devDependency:
 
 ```
-pnpm add -D github:standards-lab/web-tooling#v0.2.0
-bun add -d github:standards-lab/web-tooling#v0.2.0
-npm install -D --allow-git=root github:standards-lab/web-tooling#v0.2.0
+pnpm add -D github:standards-lab/web-tooling#v0.2.1
+bun add -d github:standards-lab/web-tooling#v0.2.1
+npm install -D --allow-git=root github:standards-lab/web-tooling#v0.2.1
 ```
 
 npm 12 refuses git dependencies unless `--allow-git` allows them; `root` allows the ones the
@@ -37,16 +37,17 @@ SETTLED: string
 ```
 
 - `launch()` starts the browser that `BROWSER_EXECUTABLE` names, headless, with no sandbox, in
-  en-US and UTC, and rejects when the variable is unset. The browser runs in a network namespace
-  of its own, so a link or address change on the machine, a Docker bridge, Wi-Fi, or a VPN, never
-  aborts its requests. It reaches the caller's loopback servers, any port, over HTTP and
-  WebSockets, at their usual URLs, and no other address. The machine must offer util-linux's
-  `unshare`, iproute2's `ip`, and unprivileged user namespaces; `launch()` rejects, naming what is
-  missing, before it starts anything. On Ubuntu, AppArmor refuses them until
-  `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, which this repository's CI
-  runs before its check, as a consumer's CI on an Ubuntu runner must. The browser's temporary
-  profile is removed on `close()`, or when the process exits without closing it, once the
-  browser's processes are gone, waiting at most 2 s for them.
+  en-US and UTC, and rejects when the variable is unset or the platform is neither of these:
+  - Linux: the browser runs in a network namespace of its own, which no network change (Docker,
+    Wi-Fi, a VPN) reaches, and reaches only the caller's loopback, any port. It needs `unshare`,
+    `ip`, and unprivileged user namespaces, which Ubuntu, CI runners included, allows after
+    `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`; `launch()` rejects, naming
+    what is missing, before it starts anything.
+  - macOS: the browser runs in the machine's network, resolving only `127.0.0.1` and
+    `localhost`; a network change (Wi-Fi, a VPN) can abort its requests (`ERR_NETWORK_CHANGED`).
+
+  The browser's temporary profile is removed on `close()`, or when the process exits without
+  closing it, once the browser's processes are gone, waiting at most 2 s for them.
 - `Browser` has `open(url)`, which resolves to a `Page` once the page's load event fires, and
   `close()`. A `Page` is 1280×720 with its scrollbars shown, and has `goto(url)`,
   `cdp(method, params?)`, `on(method, listener)`, `evaluate(expression)`, and `close()`.
@@ -107,7 +108,8 @@ const app = await start("mise", ["run", "dev"], {
 await app.stop();
 ```
 
-`./fonts.js` chooses the font set a test file's browser draws in, before the file launches it:
+`./fonts.js`, Linux only, chooses the font set a test file's browser draws in, before the file
+launches it; elsewhere each export throws, naming the platform:
 
 ```ts
 useDejaVu(): () => void
@@ -173,7 +175,8 @@ runs the driver, the server, the font sets, and the bin from `dist/` in the pinn
 chrome-headless-shell. The check runs the step scripts in `scripts/check/` in turn and stops at the
 first that fails; an agent (`MISE_ENV=agent`) also has a `check:<step>` task for each. CI runs
 `mise run install`, allows unprivileged user namespaces for the browser's network namespace, and
-runs the check, on each pull request to main and each push to it.
+runs the check, on each pull request to main and each push to it; a second job runs the install
+and the check on macOS.
 
 [docs/development.md](https://github.com/standards-lab/web-tooling/blob/main/docs/development.md)
 gives the reasoning behind the pins, tasks, scripts, and workflows, and

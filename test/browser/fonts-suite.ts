@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { launch } from "@standards-lab/web-tooling/browser.js";
 import type { Browser, Page } from "@standards-lab/web-tooling/browser.js";
 import { fonts } from "@standards-lab/web-tooling/fonts.js";
+import { fontsLinuxOnly } from "../support/platform.ts";
 
 interface Drawn {
   familyName: string;
@@ -129,16 +130,31 @@ async function found(names: string[]): Promise<boolean[]> {
 }
 
 let browser: Browser;
-before(async () => {
-  browser = await launch();
-});
-after(async () => {
-  await browser?.close();
-});
+function withBrowser(): void {
+  before(async () => {
+    browser = await launch();
+  });
+  after(async () => {
+    await browser?.close();
+  });
+}
 
-const { families } = fonts();
-if (families) {
-  describe(`the font set, ${fonts().name}`, () => {
+/**
+ * The suite of the font set the test file chose, DejaVu or the machine's fonts, skipped off Linux,
+ * where the font module doesn't run.
+ */
+export function fontSuite(set: "DejaVu" | "the machine's fonts"): void {
+  if (set === "DejaVu") dejaVuSuite();
+  else machineSuite();
+}
+
+function dejaVuSuite(): void {
+  describe("the font set, DejaVu", { skip: fontsLinuxOnly }, () => {
+    withBrowser();
+    const families = { sans: "DejaVu Sans", mono: "DejaVu Sans Mono" };
+    test("the set is DejaVu", () => {
+      assert.deepEqual(fonts(), { name: "DejaVu", families });
+    });
     test(`the page draws its text in ${families.sans} and its code in ${families.mono}`, async () => {
       const [sans, mono] = await drawn(["sans-serif", "monospace"]);
       assert.deepEqual(
@@ -204,8 +220,14 @@ if (families) {
       );
     });
   });
-} else {
-  describe(`the font set, ${fonts().name}`, () => {
+}
+
+function machineSuite(): void {
+  describe("the font set, the machine's fonts", { skip: fontsLinuxOnly }, () => {
+    withBrowser();
+    test("the set is the machine's fonts", () => {
+      assert.deepEqual(fonts(), { name: "the machine's fonts" });
+    });
     const machine = machineFamily();
     test(
       "a family the machine's fontconfig lists outside DejaVu draws in that family",

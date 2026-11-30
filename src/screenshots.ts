@@ -299,9 +299,10 @@ const outputs: Record<string, (files: Files, flags: { keep: boolean }) => Output
       async end() {
         const page = files.write("index.html", Buffer.from(gallery(shots)));
         console.log(`the gallery\n  ${page}`);
-        const status = await exec("xdg-open", [pathToFileURL(page).href], "ignore");
+        const opener = process.platform === "darwin" ? "open" : "xdg-open";
+        const status = await exec(opener, [pathToFileURL(page).href], "ignore");
         if (status === 0) return;
-        console.error(`${NAME}: xdg-open could not open the gallery; open ${page}`);
+        console.error(`${NAME}: ${opener} could not open the gallery; open ${page}`);
         return 1;
       },
     };
@@ -383,7 +384,11 @@ function help(description?: Awaited<ReturnType<typeof load>>) {
           "terminal can, and removes the files unless --keep",
       ],
       ["directory", "writes the files, prints each caption and path, and keeps the files"],
-      ["browser", "also writes an index.html gallery beside the files and opens it with xdg-open"],
+      [
+        "browser",
+        "also writes an index.html gallery beside the files and opens it, with open on macOS, " +
+          "xdg-open elsewhere",
+      ],
     ]),
     section("exit codes:", [
       ["0", "every capture taken and shown, or the help printed"],

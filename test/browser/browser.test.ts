@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { SETTLED, launch, until } from "@standards-lab/web-tooling/browser.js";
 import type { Browser, Page } from "@standards-lab/web-tooling/browser.js";
+import { linuxOnly } from "../support/platform.ts";
 import { members } from "../support/processes.ts";
 
 const page = (html: string): string => `data:text/html,${encodeURIComponent(html)}`;
@@ -44,86 +45,138 @@ describe("launch", () => {
     });
   });
 
-  describe("rejects before it starts anything when the network namespace can't be made", () => {
-    const unshare = execFileSync("sh", ["-c", "command -v unshare"], { encoding: "utf8" }).trim();
-    let scratch: string;
-    before(() => {
-      scratch = mkdtempSync(join(tmpdir(), "browser-test."));
-    });
-    after(() => rmSync(scratch, { recursive: true, force: true }));
+  describe(
+    "rejects before it starts anything when the network namespace can't be made",
+    { skip: linuxOnly },
+    () => {
+      let unshare: string;
+      let scratch: string;
+      before(() => {
+        unshare = execFileSync("sh", ["-c", "command -v unshare"], { encoding: "utf8" }).trim();
+        scratch = mkdtempSync(join(tmpdir(), "browser-test."));
+      });
+      after(() => rmSync(scratch, { recursive: true, force: true }));
 
-    async function rejectsOn(path: string, expected: RegExp): Promise<void> {
-      const profiles = mkdtempSync(join(scratch, "tmp."));
-      await withEnv("TMPDIR", profiles, () =>
-        withEnv("PATH", path, () => assert.rejects(launch(), expected)),
-      );
-      assert.deepEqual(readdirSync(profiles), [], "a profile was made");
-    }
+      async function rejectsOn(path: string, expected: RegExp): Promise<void> {
+        const profiles = mkdtempSync(join(scratch, "tmp."));
+        await withEnv("TMPDIR", profiles, () =>
+          withEnv("PATH", path, () => assert.rejects(launch(), expected)),
+        );
+        assert.deepEqual(readdirSync(profiles), [], "a profile was made");
+      }
 
-    test("naming unshare, when PATH has none", async () => {
-      const empty = mkdtempSync(join(scratch, "empty."));
-      await rejectsOn(empty, /needs util-linux's unshare, and finds none on PATH/);
-    });
+      test("naming unshare, when PATH has none", async () => {
+        const empty = mkdtempSync(join(scratch, "empty."));
+        await rejectsOn(empty, /needs util-linux's unshare, and finds none on PATH/);
+      });
 
-    test("naming ip, when PATH has none", async () => {
-      const bin = mkdtempSync(join(scratch, "bin."));
-      symlinkSync(unshare, join(bin, "unshare"));
-      await rejectsOn(bin, /iproute2's ip, and finds none on PATH; install iproute2/);
-    });
+      test("naming ip, when PATH has none", async () => {
+        const bin = mkdtempSync(join(scratch, "bin."));
+        symlinkSync(unshare, join(bin, "unshare"));
+        await rejectsOn(bin, /iproute2's ip, and finds none on PATH; install iproute2/);
+      });
 
-    test("naming the loopback, when ip can't bring it up", async () => {
-      const bin = mkdtempSync(join(scratch, "bin."));
-      writeFileSync(join(bin, "ip"), "#!/bin/sh\necho 'RTNETLINK answers: refused' >&2\nexit 2\n");
-      chmodSync(join(bin, "ip"), 0o755);
-      await rejectsOn(
-        `${bin}:${dirname(unshare)}`,
-        /couldn't bring up the loopback .*RTNETLINK answers: refused/,
-      );
-    });
+      test("naming the loopback, when ip can't bring it up", async () => {
+        const bin = mkdtempSync(join(scratch, "bin."));
+        writeFileSync(
+          join(bin, "ip"),
+          "#!/bin/sh\necho 'RTNETLINK answers: refused' >&2\nexit 2\n",
+        );
+        chmodSync(join(bin, "ip"), 0o755);
+        await rejectsOn(
+          `${bin}:${dirname(unshare)}`,
+          /couldn't bring up the loopback .*RTNETLINK answers: refused/,
+        );
+      });
 
-    test("naming the user namespaces and how to allow them, when they are refused", async () => {
-      const script = `
+      test("naming the user namespaces and how to allow them, when they are refused", async () => {
+        const script = `
         import { launch } from "@standards-lab/web-tooling/browser.js";
         await launch().catch((error) => console.log(error.message));
       `;
-      const child = spawn(
-        "unshare",
-        [
-          "--user",
-          "--map-root-user",
-          "--",
-          "sh",
-          "-c",
-          'echo 0 > /proc/sys/user/max_user_namespaces && exec "$0" "$@"',
-          process.execPath,
-          "--input-type=module",
-          "-e",
-          script,
-        ],
-        { cwd: import.meta.dirname, stdio: ["ignore", "pipe", "inherit"] },
-      );
+        const child = spawn(
+          "unshare",
+          [
+            "--user",
+            "--map-root-user",
+            "--",
+            "sh",
+            "-c",
+            'echo 0 > /proc/sys/user/max_user_namespaces && exec "$0" "$@"',
+            process.execPath,
+            "--input-type=module",
+            "-e",
+            script,
+          ],
+          { cwd: import.meta.dirname, stdio: ["ignore", "pipe", "inherit"] },
+        );
+        let stdout = "";
+        child.stdout.setEncoding("utf8");
+        child.stdout.on("data", (chunk) => (stdout += chunk));
+        const [code] = await once(child, "exit");
+        assert.equal(code, 0);
+        assert.match(stdout, /user namespaces are refused \(unshare: /);
+        assert.match(stdout, /sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=0/);
+      });
+    },
+  );
+
+  test(
+    "a TMPDIR too long for the proxy's Unix socket rejects, naming it, before a profile is made",
+    { skip: linuxOnly },
+    async () => {
+      const scratch = mkdtempSync(join(tmpdir(), "browser-test."));
+      try {
+        const long = join(scratch, "d".repeat(100));
+        mkdirSync(long);
+        await withEnv("TMPDIR", long, async () => {
+          await assert.rejects(
+            launch(),
+            /under TMPDIR, .*, \d+ bytes, past the 107 a Unix socket's path may have; set TMPDIR/,
+          );
+        });
+        assert.deepEqual(readdirSync(long), [], "a profile was made");
+      } finally {
+        rmSync(scratch, { recursive: true, force: true });
+      }
+    },
+  );
+
+  test("a platform other than Linux and macOS rejects, naming it, before it starts anything", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "browser-test."));
+    try {
+      const script = `
+        Object.defineProperty(process, "platform", { value: "win32" });
+        const { launch } = await import("@standards-lab/web-tooling/browser.js");
+        await launch().catch((error) => console.log(error.message));
+      `;
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
+        cwd: import.meta.dirname,
+        env: { ...process.env, TMPDIR: scratch },
+        stdio: ["ignore", "pipe", "inherit"],
+      });
       let stdout = "";
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk) => (stdout += chunk));
       const [code] = await once(child, "exit");
       assert.equal(code, 0);
-      assert.match(stdout, /user namespaces are refused \(unshare: /);
-      assert.match(stdout, /sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=0/);
-    });
+      assert.equal(stdout, "launch doesn't run on win32; web-tooling supports Linux and macOS\n");
+      assert.deepEqual(readdirSync(scratch), [], "a profile was made");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   });
 
-  test("a TMPDIR too long for the proxy's Unix socket rejects, naming it, before a profile is made", async () => {
+  test("a BROWSER_EXECUTABLE that can't start rejects, naming why, its profile removed", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "browser-test."));
     try {
-      const long = join(scratch, "d".repeat(100));
-      mkdirSync(long);
-      await withEnv("TMPDIR", long, async () => {
-        await assert.rejects(
-          launch(),
-          /under TMPDIR, .*, \d+ bytes, past the 107 a Unix socket's path may have; set TMPDIR/,
-        );
-      });
-      assert.deepEqual(readdirSync(long), [], "a profile was made");
+      const missing = join(scratch, "no-browser");
+      await withEnv("TMPDIR", scratch, () =>
+        withEnv("BROWSER_EXECUTABLE", missing, () =>
+          assert.rejects(launch(), /Chromium exited: .*ENOENT/),
+        ),
+      );
+      assert.deepEqual(readdirSync(scratch), []);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
@@ -149,11 +202,14 @@ describe("launch", () => {
     const scratch = mkdtempSync(join(tmpdir(), "browser-test."));
     try {
       const script = `
-        import { readFileSync } from "node:fs";
+        import { execFileSync } from "node:child_process";
         import { launch } from "@standards-lab/web-tooling/browser.js";
         await launch();
-        const children = readFileSync(\`/proc/\${process.pid}/task/\${process.pid}/children\`, "utf8");
-        console.log(children.trim());
+        const listed = execFileSync("ps", ["-A", "-o", "pid=,ppid=,comm="], { encoding: "utf8" });
+        for (const row of listed.trim().split("\\n")) {
+          const [pid, parent, command] = row.trim().split(/\\s+/);
+          if (Number(parent) === process.pid && !/(^|\\/)ps$/.test(command)) console.log(pid);
+        }
         process.exit(0);
       `;
       const child = spawn(process.execPath, ["--input-type=module", "-e", script], {
@@ -181,6 +237,8 @@ describe("launch", () => {
   });
 
   test("reaches only the loopback, so another name fails with no network", async () => {
+    const refused =
+      process.platform === "linux" ? /ERR_SOCKS_CONNECTION_FAILED/ : /ERR_NAME_NOT_RESOLVED/;
     const server = createServer((_request, response) =>
       response.writeHead(200, { "content-type": "text/html" }).end("<title>loopback</title>"),
     );
@@ -193,15 +251,12 @@ describe("launch", () => {
       try {
         assert.equal(await tab.evaluate("document.title"), "loopback");
         const started = performance.now();
-        await assert.rejects(tab.goto("http://example.com/"), /ERR_SOCKS_CONNECTION_FAILED/);
+        await assert.rejects(tab.goto("http://example.com/"), refused);
         assert.ok(
           performance.now() - started < 1000,
-          "the proxy's refusal took longer than a refusal on the machine",
+          "the refusal took longer than one made on the machine",
         );
-        await assert.rejects(
-          tab.goto(`http://page.localhost:${port}/`),
-          /ERR_SOCKS_CONNECTION_FAILED/,
-        );
+        await assert.rejects(tab.goto(`http://page.localhost:${port}/`), refused);
       } finally {
         await tab.close();
       }

@@ -1,36 +1,43 @@
-// What a test reads of the system's processes, from Linux's /proc: whether a pid is running, a
-// zombie counting as gone, as it is dead and only waits to be reaped; its parent; and the running
-// members of a process group.
+// What a test reads of the system's processes, from ps, on Linux and macOS alike: whether a pid is
+// running, a zombie counting as gone, as it is dead and only waits to be reaped; its parent; and
+// the running members of a process group.
 
-import { readFileSync, readdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
-function stat(pid: number): { state: string; parent: number; group: number } | undefined {
-  let text: string;
-  try {
-    text = readFileSync(`/proc/${pid}/stat`, "utf8");
-  } catch {
-    return undefined;
-  }
-  const afterCommand = text.slice(text.lastIndexOf(")") + 2);
-  const [state, parent, group] = afterCommand.split(" ");
-  return { state, parent: Number(parent), group: Number(group) };
+const PS = process.platform === "darwin" ? "/bin/ps" : "ps";
+
+interface Listed {
+  pid: number;
+  parent: number;
+  group: number;
+  state: string;
 }
+
+function listed(): Listed[] {
+  return execFileSync(PS, ["-A", "-o", "pid=,ppid=,pgid=,stat="], { encoding: "utf8" })
+    .split("\n")
+    .filter((row) => row.trim())
+    .map((row) => {
+      const [pid, parent, group, state] = row.trim().split(/\s+/);
+      return { pid: Number(pid), parent: Number(parent), group: Number(group), state };
+    });
+}
+
+const live = ({ state }: Listed) => !/^[ZX]/.test(state);
 
 /** Whether the process is running: it exists and is no zombie. */
 export function running(pid: number): boolean {
-  const found = stat(pid);
-  return found !== undefined && found.state !== "Z" && found.state !== "X";
+  return listed().some((process) => process.pid === pid && live(process));
 }
 
 /** The process's parent's pid; undefined once it is gone. */
 export function parent(pid: number): number | undefined {
-  return stat(pid)?.parent;
+  return listed().find((process) => process.pid === pid)?.parent;
 }
 
 /** The running processes of the group, by pid. */
 export function members(group: number): number[] {
-  return readdirSync("/proc")
-    .filter((entry) => /^\d+$/.test(entry))
-    .map(Number)
-    .filter((pid) => stat(pid)?.group === group && running(pid));
+  return listed()
+    .filter((process) => process.group === group && live(process))
+    .map(({ pid }) => pid);
 }

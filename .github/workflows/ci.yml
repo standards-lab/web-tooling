@@ -1,4 +1,5 @@
-# The check on each pull request to main and each push to it, every pin installed first.
+# The check on each pull request to main and each push to it, on Linux and on macOS, every pin
+# installed first.
 
 name: CI
 
@@ -21,6 +22,19 @@ jobs:
 
       - name: Allow the browser's network namespace
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: mise run check
+        run: mise run check
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: jdx/mise-action@v5.4.0
+
+      - name: mise run install
+        run: mise run install
 
       - name: mise run check
         run: mise run check
