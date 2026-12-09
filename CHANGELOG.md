@@ -14,8 +14,9 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 
 ### Fixed
 
-- The repository's `mise run currency` reads the DejaVu pin from `mise.toml`, so it reports the
-  same with `MISE_ENV=agent` set as without, where it had failed reading the agent profile.
+- The repository's `mise run currency` reads the DejaVu pin from `mise.toml`, so it gives the same
+  report with `MISE_ENV=agent` set as without. Under `MISE_ENV=agent` it had read the agent
+  profile, which has no DejaVu pin, and failed.
 
 ## [0.2.1] - 2026-11-30
 
