@@ -4,6 +4,20 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The repository's tooling takes marathon 0.27.0, Node 26.15.0, pnpm 12.28.0, ShellCheck 0.12.0,
+  chrome-headless-shell 160.0.8195.19, globals 17.15.0, Prettier 3.10.2, typescript-eslint 8.75.0,
+  and jdx/mise-action v5.6.0.
+
+### Fixed
+
+- The repository's `mise run currency` reads the DejaVu pin from `mise.toml`, so it gives the same
+  report with `MISE_ENV=agent` set as without. Under `MISE_ENV=agent` it had read the agent
+  profile, which has no DejaVu pin, and failed.
+
 ## [0.2.1] - 2026-11-30
 
 ### Added

@@ -19,7 +19,7 @@ trailing_mise_tools_but_dejavu() {
 
 trailing_dejavu_by_release_assets() {
   local dejavu latest
-  dejavu=$(mise config get 'tools."http:dejavu-fonts".version') || return
+  dejavu=$(mise config get -f mise.toml 'tools."http:dejavu-fonts".version') || return
   latest=$(gh api --paginate repos/dejavu-fonts/dejavu-fonts/releases --jq '.[].assets[].name' |
     sed -n 's/^dejavu-fonts-ttf-\([0-9.]*\)\.tar\.bz2$/\1/p' | sort -V | tail -n 1) || return
   if [[ $dejavu != "$latest" ]]; then
