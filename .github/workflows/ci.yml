@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.6.0
 
       - name: mise run install
         run: mise run install
@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: jdx/mise-action@v5.4.0
+      - uses: jdx/mise-action@v5.6.0
 
       - name: mise run install
         run: mise run install
