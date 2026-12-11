@@ -8,9 +8,11 @@ All notable changes to `@standards-lab/web-tooling` are documented here. The for
 
 ### Changed
 
-- The repository's tooling takes marathon 0.27.0, Node 26.15.0, pnpm 12.28.0, ShellCheck 0.12.0,
-  chrome-headless-shell 160.0.8195.19, globals 17.15.0, Prettier 3.10.2, typescript-eslint 8.75.0,
-  and jdx/mise-action v5.6.0.
+- The repository's tooling takes marathon 0.27.0, Node 26.15.0, pnpm 12.29.0, ShellCheck 0.12.0,
+  chrome-headless-shell 159.0.8154.59, `@types/node` 26.6.12, globals 17.15.0, Prettier 3.10.2,
+  typescript-eslint 8.75.0, and jdx/mise-action v5.6.0.
+- The lock takes cross-spawn 7.1.2 and minimatch 11.0.12, past their published advisories. Both are
+  indirect, through ESLint's tooling, and reach no consumer.
 
 ### Fixed
 
